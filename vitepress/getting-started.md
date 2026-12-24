@@ -25,11 +25,11 @@ curl --fail --location --retry 3 https://raw.githubusercontent.com/shanlianyun/f
 
 ### 全新安装
 
-选择菜单 **`1. 安装本 fork`**，并使用专用空目录。脚本会生成随机数据库密码和 JWT 密钥，使用对应提交的不可变镜像标签。若发现现有 Compose 文件、容器、数据卷或项目，会停止而不会覆盖旧部署。
+选择菜单 **`1. 安装面板`**，并使用专用空目录。脚本会生成随机数据库密码和 JWT 密钥，按正式版本的固定摘要拉取镜像。若发现现有 Compose 文件、容器、数据卷或项目，会停止而不会覆盖旧部署。
 
 ### 从原作者版本迁移
 
-选择菜单 **`4. 旧版迁移到本 fork`**。脚本会尝试从后端容器的 Compose 标签找到原部署目录；核对路径无误后，在目录提示处按回车，或输入原路径。原部署目录通常包含 `docker-compose.yml`、`.env` 和 `gost.sql`。例如可用以下命令查看 Compose 记录的路径：
+选择菜单 **`4. 从原作者版本迁移`**。脚本会尝试从后端容器的 Compose 标签找到原部署目录；核对路径无误后，在目录提示处按回车，或输入原路径。原部署目录通常包含 `docker-compose.yml`、`.env` 和 `gost.sql`。例如可用以下命令查看 Compose 记录的路径：
 
 ```bash
 docker inspect --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' springboot-backend
@@ -45,11 +45,11 @@ chmod 600 /原部署目录/.env
 
 ### 后续更新与恢复
 
-- 已迁移的系统选择 **`2. 更新本 fork`**。普通更新不会自动把原作者版本切换到 fork。
-- **`3. 导出数据库与配置备份`**可单独备份；**`5. 恢复中断的迁移/更新`**会尝试恢复旧容器和配置，不会自动回灌数据库。
+- 已在使用本项目的系统选择 **`2. 更新面板`**。普通更新不会自动迁移原作者版本。
+- **`3. 备份数据库和配置`**可单独备份；**`5. 恢复中断的更新或迁移`**会尝试恢复旧容器和配置，不会自动回灌数据库。
 - 菜单会保留在服务器上，下次可运行 `bash panel_install.sh` 再次打开。
 
-镜像默认使用 `main` 当前提交对应的完整 `sha-<40位提交号>` 标签。也可通过 `PANEL_IMAGE_TAG=sha-<完整提交号>` 指定已发布版本。迁移只支持常见的单文件 Compose v2、MySQL 5.7/InnoDB 及标准服务；这不是任意旧数据库的自动升级器。建议先在隔离副本测试，并安排维护时间。
+默认使用最新正式 Release，按其中 `images.json` 的固定摘要拉取镜像。更新前会显示当前版本和目标版本，已是最新版时不会重启。单独执行 `docker compose pull` 不会切换版本。也可通过 `PANEL_IMAGE_TAG=v1.4.0` 指定已发布版本。迁移只支持常见的单文件 Compose v2、MySQL 5.7/InnoDB 及标准服务；这不是任意旧数据库的自动升级器。建议先在隔离副本测试，并安排维护时间。
 
 失败时会尝试回退容器与配置，不会自动覆盖数据库。基础健康检查不能替代登录、WebSocket、节点心跳、隧道及流量验证。备份包含敏感数据库信息，应另存到服务器外。完整支持范围和恢复说明见[原作者版本迁移指南](https://github.com/shanlianyun/flux-panel/blob/main/docs/migrate-from-original.md)。
 
@@ -94,7 +94,7 @@ journalctl -u gost -n 50 --no-pager
 
 ## 高级：手动使用 fork 镜像部署
 
-若需要自定义 Compose 部署，可以手动使用 fork 的 GHCR 镜像和专用 Compose 文件。部署前确认 GitHub Actions 最近一次 `Validate and publish fork images` 的验证、前后端镜像发布均成功，并将 `IMAGE_TAG` 设置为对应完整提交号的 `sha-<40位提交号>` 标签。当前镜像可匿名拉取。
+若需要自定义 Compose 部署，可以手动使用 fork 的 GHCR 镜像和专用 Compose 文件。从 [最新 Release](https://github.com/shanlianyun/flux-panel/releases/latest) 下载 `images.json`，将其中 `images.backend` 和 `images.frontend` 的完整地址填入下面的 `BACKEND_IMAGE`、`FRONTEND_IMAGE`。
 
 在新目录下载初始化 SQL 和 IPv4 Compose 文件：
 
@@ -106,7 +106,7 @@ curl --fail --location --retry 3 --retry-delay 2 \
   https://raw.githubusercontent.com/shanlianyun/flux-panel/main/docker-compose-fork-v4.yml -o docker-compose-fork-v4.yml
 ```
 
-创建环境文件并替换所有示例密码、密钥和镜像标签。数据库密码应为高强度随机值，`JWT_SECRET` 至少 32 字节；不要复用示例值：
+创建环境文件并替换所有示例密码、密钥和镜像地址。数据库密码应为高强度随机值，`JWT_SECRET` 至少 32 字节；不要复用示例值：
 
 ```bash
 umask 077
@@ -116,7 +116,8 @@ DB_USER=flux_user
 DB_PASSWORD=替换为高强度随机密码
 JWT_SECRET=替换为至少32字节的随机密钥
 FRONTEND_PORT=6366
-IMAGE_TAG=sha-替换为成功发布的完整提交号
+BACKEND_IMAGE=替换为images.json中的backend地址
+FRONTEND_IMAGE=替换为images.json中的frontend地址
 EOF
 chmod 600 compose-fork.env
 ```

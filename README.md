@@ -6,14 +6,14 @@
    
 ---
 
-## flux-panel转发面板
+## jinx-flux-panel 转发面板
 
 本项目基于 [go-gost/gost](https://github.com/go-gost/gost) 和 [go-gost/x](https://github.com/go-gost/x) 两个开源库，实现了转发面板。
 
 ---
 ## 文档地址
 - [文档地址](https://shanlianyun.github.io/flux-panel/)
-- [从原作者版本迁移到本 fork](docs/migrate-from-original.md)
+- [从原作者版本迁移](docs/migrate-from-original.md)
 - [日志容量、轮转与历史日志处理](docs/log-retention.md)
 ---
 ## 特性
@@ -89,8 +89,8 @@
 curl --fail --location --retry 3 https://raw.githubusercontent.com/shanlianyun/flux-panel/main/panel_install.sh -o panel_install.sh && bash panel_install.sh
 ```
 
-- **已有原作者系统：选 `4`「旧版迁移到本 fork」**，确认脚本建议的原部署目录，再按提示输入 `yes`。
-- **已迁移到本 fork：选 `2` 更新**；普通更新不会隐式迁移旧系统。
+- **已有原作者系统：选 `4`「从原作者版本迁移」**，确认脚本建议的原部署目录，再按提示输入 `yes`。
+- **已在使用本项目：选 `2`「更新面板」**；普通更新不会隐式迁移旧系统。
 - **全新安装：选 `1`**，使用专用空目录；发现旧容器、数据卷或同名 Compose 项目就停止。
 - `3` 导出数据库/配置备份；`5` 恢复中断的迁移/更新。脚本不会再自动删除自己，之后可直接运行 `bash panel_install.sh`。
 
@@ -102,15 +102,17 @@ bash panel_install.sh
 
 菜单中选择：`1` 全新安装、`2` 更新、`3` 备份、`4` 旧版迁移、`5` 恢复中断操作。命令行子命令仅供自动化维护。
 
-脚本检查数据库结构和剩余空间，先备份、拉取完整 `sha-提交号` 镜像，再只替换前后端；保留旧端口、网络、数据卷及其他服务，不重启 Docker、MySQL 或节点，不自动执行改表 SQL。目标镜像尚未发布、备份失败或部署不兼容时会停止。**这不是任意旧版本的通用升级器**；建议先在备份副本验证，正式切换需要短暂维护窗口。
+脚本检查数据库结构和剩余空间，先备份、按发布清单拉取固定摘要的镜像，再只替换前后端；保留旧端口、网络、数据卷及其他服务，不重启 Docker、MySQL 或节点，不自动执行改表 SQL。目标镜像尚未发布、备份失败或部署不兼容时会停止。**这不是任意旧版本的通用升级器**；建议先在备份副本验证，正式切换需要短暂维护窗口。
 
 失败时会尝试回退原容器和配置，**绝不自动回灌数据库**。基础健康检查不代替登录、WebSocket、隧道和流量验证。完整支持范围、备份说明及高级手动方式见[迁移指南](docs/migrate-from-original.md)。
 
-默认跟随 `main` 对应的完整 SHA 镜像；请先确认该提交的前后端镜像发布成功。如需指定已验证版本，可运行：
+默认更新到最新正式 Release，并显示当前版本和目标版本；已是最新版时不会重启。单独执行 `docker compose pull` 不会切换版本。如需指定版本，可运行：
 
 ```bash
-PANEL_IMAGE_TAG=sha-替换为40位完整提交号 bash panel_install.sh
+PANEL_IMAGE_TAG=v1.4.0 bash panel_install.sh
 ```
+
+维护者发布新版本：同时修改 `VERSION` 和 `vite-frontend/src/config/site.ts` 中的 `VERSION`，合并到 `main` 后推送对应标签（如 `v1.4.0`）。工作流完成验证和双架构镜像构建后，才会创建带 `images.json` 的 Release。
 
 原有 `docker-compose-v4.yml` / `docker-compose-v6.yml` 仍保留原作者镜像，供检查和兼容旧部署；新的安装菜单使用 `docker-compose-fork-v4.yml`。已有 IPv6 网络在迁移时原样保留，不自动修改 Docker daemon 配置。
 

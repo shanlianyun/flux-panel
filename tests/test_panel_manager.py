@@ -13,9 +13,10 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-TAG = "sha-" + "a" * 40
-BACKEND = "ghcr.io/shanlianyun/flux-panel-backend:"
-FRONTEND = "ghcr.io/shanlianyun/flux-panel-frontend:"
+TAG = "v1.4.0"
+BACKEND = "ghcr.io/shanlianyun/flux-panel-backend@sha256:" + "1" * 64
+FRONTEND = "ghcr.io/shanlianyun/flux-panel-frontend@sha256:" + "2" * 64
+MANIFEST = {"version": "1.4.0", "revision": "a" * 40, "images": {"backend": BACKEND, "frontend": FRONTEND}}
 
 # The executable boundary is fake; file transactions, validation and orchestration
 # are the real production code. Unexpected commands always fail the test.
@@ -40,6 +41,9 @@ if pathlib.Path(sys.argv[0]).name == "curl":
         data = json.dumps({"sha": "a" * 40})
         if "-o" in args: pathlib.Path(args[args.index("-o")+1]).write_text(data)
         else: print(data)
+    elif url.endswith("/images.json"):
+        if opts.get("manifest_missing"): fail()
+        print((root / "images.json").read_text())
     elif url.endswith("panel_manager.py"):
         pathlib.Path(args[args.index("-o")+1]).write_text("import sys; print('helper fetched', sys.argv[1:])\n")
     elif url.endswith("gost.sql"): print((root / "init.sql").read_text())
@@ -49,7 +53,7 @@ if pathlib.Path(sys.argv[0]).name == "curl":
         config["services"]["frontend"]["ports"][0]["published"] = "${FRONTEND_PORT}"
         config["services"]["backend"].pop("ports", None)
         for service in ("backend", "frontend"):
-            config["services"][service]["image"] = "ghcr.io/shanlianyun/flux-panel-" + service + ":${IMAGE_TAG}"
+            config["services"][service]["image"] = "${" + service.upper() + "_IMAGE}"
         for key in config["services"]["mysql"]["environment"]:
             config["services"]["mysql"]["environment"][key] = "${" + {"MYSQL_DATABASE": "DB_NAME", "MYSQL_USER": "DB_USER", "MYSQL_PASSWORD": "DB_PASSWORD", "MYSQL_ROOT_PASSWORD": "DB_PASSWORD"}[key] + "}"
         for key in config["services"]["backend"]["environment"]:
@@ -213,6 +217,7 @@ class ManagerTests(unittest.TestCase):
         self.save_fixture()
         (self.root / "schema.tsv").write_text(schema_fixture())
         (self.root / "init.sql").write_text((ROOT / "gost.sql").read_text())
+        (self.root / "images.json").write_text(json.dumps(MANIFEST))
         self.options = {}
         self.env = dict(os.environ, PATH=str(self.bin) + ":" + os.environ["PATH"], FIXTURE=str(self.root), PYTHONDONTWRITEBYTECODE="1")
         for key in list(self.env):
@@ -245,8 +250,8 @@ class ManagerTests(unittest.TestCase):
         result = self.run_manager()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         candidate = json.loads(self.source.read_text())
-        self.assertEqual(candidate["services"]["backend"]["image"], BACKEND + TAG)
-        self.assertEqual(candidate["services"]["frontend"]["image"], FRONTEND + TAG)
+        self.assertEqual(candidate["services"]["backend"]["image"], BACKEND)
+        self.assertEqual(candidate["services"]["frontend"]["image"], FRONTEND)
         self.assertEqual(candidate["services"]["mysql"], {**self.compose["services"]["mysql"], "environment": {k: v.replace("$", "$$") for k, v in self.compose["services"]["mysql"]["environment"].items()}})
         self.assertEqual(candidate["services"]["backend"]["ports"], [{"target": 6365, "published": "7635", "protocol": "tcp", "host_ip": "127.0.0.1"}])
         self.assertEqual(candidate["services"]["phpmyadmin"], self.compose["services"]["phpmyadmin"])
@@ -368,9 +373,51 @@ class ManagerTests(unittest.TestCase):
 
     def test_fork_update_works_after_successful_migration(self):
         self.assertEqual(self.run_manager().returncode, 0)
-        result = self.run_manager("update")
+        manifest = json.loads(json.dumps(MANIFEST))
+        manifest["version"] = "1.4.1"
+        manifest["images"]["backend"] = BACKEND[:-1] + "3"
+        (self.root / "images.json").write_text(json.dumps(manifest))
+        result = self.run_manager("update", tag=None)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("当前：v1.4.0", result.stdout)
+        self.assertEqual(json.loads(self.source.read_text())["x-release"]["version"], "1.4.1")
         self.assertEqual(len(self.backups()), 2)
+
+    def test_update_accepts_previous_commit_tag_deployment(self):
+        for service, name in (("backend", "springboot-backend"), ("frontend", "vite-frontend")):
+            self.compose["services"][service]["image"] = "ghcr.io/shanlianyun/flux-panel-" + service + ":sha-" + "b" * 40
+            self.state[name]["Image"] = "sha256:new-" + service
+        self.save_fixture()
+        result = self.run_manager("update", tag=None)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        config = json.loads(self.source.read_text())
+        self.assertEqual(config["services"]["backend"]["image"], BACKEND)
+        self.assertEqual(config["services"]["frontend"]["image"], FRONTEND)
+        self.assertEqual(config["name"], "original-project")
+
+    def test_current_release_is_not_restarted(self):
+        self.assertEqual(self.run_manager().returncode, 0)
+        before = len(self.commands())
+        result = self.run_manager("update", answers="", tag=None)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("无需更新", result.stdout)
+        self.assertFalse(any("up" in c or c[1:2] == ["pull"] for c in self.commands()[before:]))
+        self.assertEqual(len(self.backups()), 1)
+
+    def test_missing_or_invalid_release_manifest_stops_before_changes(self):
+        self.options["manifest_missing"] = True
+        self.assertNotEqual(self.run_manager().returncode, 0)
+        self.assert_untouched()
+        self.options = {}
+        for change in ({"version": "1.3.9"}, {"revision": "main"},
+                       {"images": {"backend": BACKEND.split("@")[0] + ":latest", "frontend": FRONTEND}},
+                       {"images": {"backend": BACKEND.replace("shanlianyun", "other"), "frontend": FRONTEND}}):
+            with self.subTest(change=change):
+                (self.root / "images.json").write_text(json.dumps({**MANIFEST, **change}))
+                self.assertNotEqual(self.run_manager().returncode, 0)
+                self.assert_untouched()
+        self.assertNotEqual(self.run_manager(tag="latest").returncode, 0)
+        self.assert_untouched()
 
     def test_backup_accepts_old_schema_without_altering_it(self):
         (self.root / "schema.tsv").write_text("old schema\n")
@@ -390,10 +437,11 @@ class ManagerTests(unittest.TestCase):
         result = self.run_manager("install", answers="9636\nyes\n")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         config = json.loads(self.source.read_text())
-        self.assertEqual(config["services"]["backend"]["image"], BACKEND + TAG)
+        self.assertEqual(config["services"]["backend"]["image"], BACKEND)
         self.assertEqual(config["services"]["frontend"]["ports"][0]["published"], "9636")
         self.assertIn("DB_PASSWORD=", (self.deploy / ".env").read_text())
         self.assertNotIn("db$PASSWORD", self.source.read_text())
+        self.assertNotIn("_IMAGE=", (self.deploy / ".env").read_text())
         self.assertEqual((self.deploy / ".env").stat().st_mode & 0o777, 0o600)
 
     def test_install_refuses_existing_deployment_and_orphaned_data(self):
@@ -472,12 +520,12 @@ class ManagerTests(unittest.TestCase):
         result = subprocess.run(["bash", str(ROOT / "panel_install.sh")], input="4\n\nyes\n", text=True,
                                 capture_output=True, env={**self.env, "PANEL_IMAGE_TAG": TAG}, cwd=self.deploy, timeout=20)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(json.loads(self.source.read_text())["services"]["backend"]["image"], BACKEND + TAG)
+        self.assertEqual(json.loads(self.source.read_text())["services"]["backend"]["image"], BACKEND)
 
-    def test_missing_explicit_tag_resolves_immutable_main_commit(self):
+    def test_missing_explicit_tag_resolves_latest_release(self):
         result = self.run_manager(tag=None)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(json.loads(self.source.read_text())["services"]["backend"]["image"], BACKEND + TAG)
+        self.assertEqual(json.loads(self.source.read_text())["services"]["backend"]["image"], BACKEND)
 
     def test_concurrent_manager_is_rejected(self):
         with (self.deploy / ".panel.lock").open("w") as stream:
@@ -551,7 +599,8 @@ class OfflineComposeTests(unittest.TestCase):
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         env = {**os.environ, "DB_NAME": "gost", "DB_USER": "flux", "DB_PASSWORD": "db$PASS",
-               "JWT_SECRET": "jwt$$literal", "BACKEND_PORT": "7635", "FRONTEND_PORT": "7636", "IMAGE_TAG": TAG}
+               "JWT_SECRET": "jwt$$literal", "BACKEND_PORT": "7635", "FRONTEND_PORT": "7636",
+               "BACKEND_IMAGE": BACKEND, "FRONTEND_IMAGE": FRONTEND}
         with tempfile.TemporaryDirectory(prefix="panel-offline-candidate-") as directory:
             def render(path):
                 return module.materialized(json.loads(subprocess.check_output([docker, "compose", "--project-directory", directory,
@@ -559,7 +608,7 @@ class OfflineComposeTests(unittest.TestCase):
             for name in ("docker-compose-v4.yml", "docker-compose-v6.yml", "docker-compose-fork-v4.yml", "docker-compose-fork-v6.yml"):
                 with self.subTest(config=name):
                     original = render(ROOT / name)
-                    candidate = module.Manager(directory).candidate(original, TAG)
+                    candidate = module.Manager(directory).candidate(original, MANIFEST)
                     path = Path(directory) / "candidate.json"
                     module.write_config(path, candidate)
                     result = render(path)
@@ -567,7 +616,7 @@ class OfflineComposeTests(unittest.TestCase):
                     self.assertEqual(result["networks"], original["networks"])
                     self.assertEqual(result["volumes"], original["volumes"])
                     self.assertEqual(result["services"]["backend"]["environment"]["DB_PASSWORD"], "db$PASS")
-                    self.assertEqual(result["services"]["frontend"]["image"], FRONTEND + TAG)
+                    self.assertEqual(result["services"]["frontend"]["image"], FRONTEND)
                     self.assertEqual(result["services"]["backend"].get("ports"), original["services"]["backend"].get("ports"))
 
     def test_rendered_dollars_survive_real_compose_roundtrip(self):

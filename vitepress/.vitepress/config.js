@@ -1,7 +1,7 @@
 import { defineConfig } from 'vitepress'
 
 export default defineConfig({
-  title: 'flux-panel',
+  title: 'jinx-flux-panel',
   description: '基于gost的转发面板',
   base: '/flux-panel/',
   themeConfig: {

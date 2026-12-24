@@ -33,7 +33,7 @@ services:
       retries: 10
 
   backend:
-    image: ghcr.io/shanlianyun/flux-panel-backend:${IMAGE_TAG:-latest}
+    image: ${BACKEND_IMAGE:?Set BACKEND_IMAGE from release images.json}
     logging: *bounded-logging
     container_name: springboot-backend
     restart: unless-stopped
@@ -63,7 +63,7 @@ services:
       start_period: 90s
 
   frontend:
-    image: ghcr.io/shanlianyun/flux-panel-frontend:${IMAGE_TAG:-latest}
+    image: ${FRONTEND_IMAGE:?Set FRONTEND_IMAGE from release images.json}
     logging: *bounded-logging
     container_name: vite-frontend
     restart: unless-stopped
