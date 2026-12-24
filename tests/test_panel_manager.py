@@ -429,7 +429,7 @@ class ManagerTests(unittest.TestCase):
     def test_menu_exit_does_not_delete_script(self):
         script = self.deploy / "panel_install.sh"
         shutil.copyfile(ROOT / "panel_install.sh", script)
-        result = subprocess.run(["bash", str(script)], input="6\n", text=True,
+        result = subprocess.run(["bash", str(script)], input="8\n", text=True,
                                 capture_output=True, env=self.env, cwd=self.deploy, timeout=10)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(script.is_file(), "the management entry point must remain available")
@@ -448,7 +448,7 @@ class ManagerTests(unittest.TestCase):
         (self.root / "options.json").write_text(json.dumps(self.options))
         script = self.deploy / "panel_install.sh"
         shutil.copyfile(ROOT / "panel_install.sh", script)
-        result = subprocess.run(["bash", str(script)], input="7\n\n", text=True,
+        result = subprocess.run(["bash", str(script)], input="4\n\n", text=True,
                                 capture_output=True, env=self.env, cwd=self.deploy, timeout=10)
         self.assertNotEqual(result.returncode, 0)
         self.assertNotIn("helper fetched", result.stdout)
@@ -460,7 +460,7 @@ class ManagerTests(unittest.TestCase):
         (self.root / "options.json").write_text("{}")
         script = self.deploy / "panel_install.sh"
         shutil.copyfile(ROOT / "panel_install.sh", script)
-        result = subprocess.run(["bash", str(script)], input="7\n\n", text=True,
+        result = subprocess.run(["bash", str(script)], input="4\n\n", text=True,
                                 capture_output=True, env=self.env, cwd=self.deploy, timeout=10)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("'migrate'", result.stdout)
@@ -469,7 +469,7 @@ class ManagerTests(unittest.TestCase):
 
     def test_repository_menu_runs_actual_migration(self):
         (self.root / "options.json").write_text("{}")
-        result = subprocess.run(["bash", str(ROOT / "panel_install.sh")], input="7\n\nyes\n", text=True,
+        result = subprocess.run(["bash", str(ROOT / "panel_install.sh")], input="4\n\nyes\n", text=True,
                                 capture_output=True, env={**self.env, "PANEL_IMAGE_TAG": TAG}, cwd=self.deploy, timeout=20)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(json.loads(self.source.read_text())["services"]["backend"]["image"], BACKEND + TAG)

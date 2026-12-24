@@ -89,10 +89,10 @@
 curl --fail --location --retry 3 https://raw.githubusercontent.com/shanlianyun/flux-panel/main/panel_install.sh -o panel_install.sh && bash panel_install.sh
 ```
 
-- **已有原作者系统：选 `7`「旧版迁移到本 fork」**，确认脚本建议的原部署目录，再按提示输入 `yes`。
+- **已有原作者系统：选 `4`「旧版迁移到本 fork」**，确认脚本建议的原部署目录，再按提示输入 `yes`。
 - **已迁移到本 fork：选 `2` 更新**；普通更新不会隐式迁移旧系统。
 - **全新安装：选 `1`**，使用专用空目录；发现旧容器、数据卷或同名 Compose 项目就停止。
-- `4` 导出数据库/配置备份；`8` 恢复中断的迁移/更新。脚本不会再自动删除自己，之后可直接运行 `bash panel_install.sh`。
+- `3` 导出数据库/配置备份；`5` 恢复中断的迁移/更新。脚本不会再自动删除自己，之后可直接运行 `bash panel_install.sh`。
 
 管理脚本默认使用数字菜单，直接运行即可：
 
@@ -100,7 +100,7 @@ curl --fail --location --retry 3 https://raw.githubusercontent.com/shanlianyun/f
 bash panel_install.sh
 ```
 
-菜单中选择：`1` 全新安装、`2` 更新、`4` 备份、`7` 旧版迁移、`8` 恢复中断操作。命令行子命令仅供自动化维护。
+菜单中选择：`1` 全新安装、`2` 更新、`3` 备份、`4` 旧版迁移、`5` 恢复中断操作。命令行子命令仅供自动化维护。
 
 脚本检查数据库结构和剩余空间，先备份、拉取完整 `sha-提交号` 镜像，再只替换前后端；保留旧端口、网络、数据卷及其他服务，不重启 Docker、MySQL 或节点，不自动执行改表 SQL。目标镜像尚未发布、备份失败或部署不兼容时会停止。**这不是任意旧版本的通用升级器**；建议先在备份副本验证，正式切换需要短暂维护窗口。
 

@@ -47,9 +47,32 @@ def run(args, *, output=None, timeout=120, env=None):
     except (OSError, subprocess.TimeoutExpired):
         raise ManagerError("外部命令无法运行或超时；未显示可能含凭据的命令输出。") from None
     if result.returncode:
-        # Compose/mysql errors can echo environment values and complete SQL.
-        raise ManagerError("外部命令失败；请检查 Docker、权限、镜像发布和网络。原始输出已隐藏以保护凭据。")
+        hint = _classify_stderr(result.stderr)
+        raise ManagerError("外部命令失败" + hint + "。原始输出已隐藏以保护凭据；如需诊断请直接运行 docker compose / docker logs。")
     return result.stdout if output is None else ""
+
+
+def _classify_stderr(stderr):
+    """按常见模式归纳错误，不回显可能包含凭据的原始输出。"""
+    text = stderr.lower()
+    if any(p in text for p in ("cannot connect to the docker daemon",
+                               "is the docker daemon running",
+                               "docker.sock")):
+        return "（Docker 未运行或当前用户无权限；请先检查 systemctl status docker 与用户组）"
+    if any(p in text for p in ("pull access denied", "manifest unknown",
+                               "repository does not exist", "unauthorized:")):
+        return "（镜像拉取失败或权限不足；请确认目标 Release 已发布且镜像仓库可达）"
+    if "no space left" in text:
+        return "（磁盘空间不足；请先清理旧日志或镜像）"
+    if any(p in text for p in ("access denied for user", "authentication failed")):
+        return "（数据库认证失败；请核对 .env 与数据库实际配置）"
+    if any(p in text for p in ("connection refused", "no such host",
+                               "failed to connect", "network unreachable")):
+        return "（网络连接失败；请检查 Docker 网络与容器状态）"
+    if any(p in text for p in ("unknown flag", "unknown command",
+                               "unsupported docker")):
+        return "（Docker Compose 版本不支持；请安装 Compose v2）"
+    return ""
 
 
 def fetch(url):
