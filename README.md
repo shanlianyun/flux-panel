@@ -13,7 +13,7 @@
 ---
 ## 文档地址
 - [文档地址](https://shanlianyun.github.io/flux-panel/)
-- [从原作者版本迁移](docs/migrate-from-original.md)
+- [从flux-panel版本迁移](docs/migrate-from-original.md)
 - [日志容量、轮转与历史日志处理](docs/log-retention.md)
 ---
 ## 特性
@@ -89,8 +89,8 @@
 curl --fail --location --retry 3 https://raw.githubusercontent.com/shanlianyun/flux-panel/main/panel_install.sh -o panel_install.sh && bash panel_install.sh
 ```
 
-- **已有原作者系统：选 `4`「从原作者版本迁移」**，确认脚本建议的原部署目录，再按提示输入 `yes`。
-- **已在使用本项目：选 `2`「更新面板」**；普通更新不会隐式迁移旧系统。
+- **还在用旧 flux-panel 镜像：选 `4`「从flux-panel版本迁移」**，确认脚本建议的原部署目录，再按提示输入 `yes`。
+- **已在使用 jinx-flux-panel：选 `2`「更新面板」**。
 - **全新安装：选 `1`**，使用专用空目录；发现旧容器、数据卷或同名 Compose 项目就停止。
 - `3` 导出数据库/配置备份；`5` 恢复中断的迁移/更新。脚本不会再自动删除自己，之后可直接运行 `bash panel_install.sh`。
 

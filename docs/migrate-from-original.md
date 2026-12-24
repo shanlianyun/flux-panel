@@ -1,4 +1,4 @@
-# 从原作者版本迁移到 shanlianyun/flux-panel
+# 从flux-panel版本迁移
 
 本文面向目前正在运行原作者镜像的服务器。迁移不会由 CI 或普通更新自动触发；需要你在管理菜单中明确选择迁移并确认。不要通过卸载、删除卷或重新安装来迁移旧系统。
 
@@ -8,7 +8,7 @@
 curl --fail --location --retry 3 https://raw.githubusercontent.com/shanlianyun/flux-panel/main/panel_install.sh -o panel_install.sh && bash panel_install.sh
 ```
 
-1. 已有原作者系统选 **`4. 从原作者版本迁移`**。
+1. 从 flux-panel 迁入 jinx-flux-panel，选 **`4. 从flux-panel版本迁移`**。已在使用 jinx-flux-panel，选 **`2. 更新面板`**。如需核对，旧项目使用 `brunuhville/*` 镜像，本项目沿用 `ghcr.io/shanlianyun/flux-panel-*` 镜像地址。
 2. 核对建议的原部署目录。脚本优先使用当前目录；当前目录没有配置时，会尝试从旧后端的 Compose 标签找到目录。可以手动输入路径。
 3. 核对目标版本和维护提示，输入 `yes`。失败、取消或检查不通过时，不会先停止服务。
 4. 完成后验证登录、验证码、WebSocket、节点心跳、隧道转发和流量统计。之后用同一个脚本的 **`2`** 更新；脚本会保留，不必每次重新下载。
