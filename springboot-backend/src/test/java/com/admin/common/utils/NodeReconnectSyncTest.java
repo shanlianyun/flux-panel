@@ -809,6 +809,29 @@ class NodeReconnectSyncTest {
         context.getBean(ThreadPoolTaskExecutor.class).submit(() -> {}).get(5, TimeUnit.SECONDS);
     }
 
+    @Test
+    void closeNodeSessionImmediatelyKicksConnectedNodeAndClearsMapping() throws Exception {
+        WebSocketSession session = connect(1L);
+        drainSync();
+        // Simulate the secret stored by the interceptor during the WebSocket handshake.
+        session.getAttributes().put("nodeSecret", "fixture-secret");
+        assertTrue(WebSocketServer.isCurrentNodeSession(1L, session.getId()));
+
+        WebSocketServer.closeNodeSession(1L);
+
+        // Session must be closed with POLICY_VIOLATION so the node reconnects only after
+        // the caller (replaceServer) has already rotated the secret in the database.
+        verify(session).close(CloseStatus.POLICY_VIOLATION);
+        // Node must no longer appear as the active session for this node ID.
+        assertFalse(WebSocketServer.isCurrentNodeSession(1L, session.getId()));
+    }
+
+    @Test
+    void closeNodeSessionOnAlreadyDisconnectedNodeDoesNotThrow() {
+        // No node session exists for ID 99; calling closeNodeSession must be a safe no-op.
+        assertDoesNotThrow(() -> WebSocketServer.closeNodeSession(99L));
+    }
+
     @Configuration
     @EnableAsync
     static class TestConfig {

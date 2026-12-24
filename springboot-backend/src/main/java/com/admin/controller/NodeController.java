@@ -4,6 +4,7 @@ package com.admin.controller;
 import com.admin.common.annotation.RequireRole;
 import com.admin.common.aop.LogAnnotation;
 import com.admin.common.dto.NodeDto;
+import com.admin.common.dto.NodeReplaceServerDto;
 import com.admin.common.dto.NodeUpdateDto;
 import com.admin.common.lang.R;
 import org.springframework.validation.annotation.Validated;
@@ -60,6 +61,14 @@ public class NodeController extends BaseController {
     public R getInstallCommand(@RequestBody Map<String, Object> params) {
         Long id = Long.valueOf(params.get("id").toString());
         return nodeService.getInstallCommand(id);
+    }
+
+
+    @LogAnnotation
+    @RequireRole
+    @PostMapping("/replace-server")
+    public R replaceServer(@Validated @RequestBody NodeReplaceServerDto dto) {
+        return nodeService.replaceServer(dto);
     }
 
 }

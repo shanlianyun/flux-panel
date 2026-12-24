@@ -469,6 +469,24 @@ public class WebSocketServer extends TextWebSocketHandler {
         return session != null && session.isOpen() && Objects.equals(session.getId(), sessionId);
     }
 
+    public static void closeNodeSession(Long nodeId) {
+        WebSocketSession session = nodeSessions.remove(nodeId);
+        if (session == null) {
+            return;
+        }
+
+        String secret = (String) session.getAttributes().get("nodeSecret");
+        if (secret != null) {
+            cryptoCache.remove(secret);
+        }
+        sessionLocks.remove(session.getId());
+        try {
+            session.close(CloseStatus.POLICY_VIOLATION);
+        } catch (Exception ignored) {
+            // The socket may already be closing after a node replacement.
+        }
+    }
+
     public static boolean supportsPausedServices(Long nodeId) {
         WebSocketSession session = nodeSessions.get(nodeId);
         return session != null && session.isOpen()
