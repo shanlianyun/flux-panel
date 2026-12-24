@@ -8,7 +8,7 @@
 curl --fail --location --retry 3 https://raw.githubusercontent.com/shanlianyun/flux-panel/main/panel_install.sh -o panel_install.sh && bash panel_install.sh
 ```
 
-1. 已有原作者系统选 **`4. 旧版迁移到本 fork`**。
+1. 已有原作者系统选 **`4. 从原作者版本迁移`**。
 2. 核对建议的原部署目录。脚本优先使用当前目录；当前目录没有配置时，会尝试从旧后端的 Compose 标签找到目录。可以手动输入路径。
 3. 核对目标版本和维护提示，输入 `yes`。失败、取消或检查不通过时，不会先停止服务。
 4. 完成后验证登录、验证码、WebSocket、节点心跳、隧道转发和流量统计。之后用同一个脚本的 **`2`** 更新；脚本会保留，不必每次重新下载。
@@ -21,7 +21,7 @@ curl --fail --location --retry 3 https://raw.githubusercontent.com/shanlianyun/f
 - 支持包含普通 `docker-compose.yml` 与 `.env` 的单文件部署，以及标准 `mysql` / `backend` / `frontend` 服务和容器名 `gost-mysql` / `springboot-backend` / `vite-frontend`。不支持 profiles/build、多文件覆盖、外部数据库或与配置不一致的运行状态。备份菜单也需要这些容器运行中。
 - 保留原 Compose 中的端口、网络、挂载、其他服务（包括 phpMyAdmin）和配置；不会把旧部署直接换成 fork 模板。若手动连接过反代网络或额外挂载，必须先把它们写入原 Compose，否则检查会拒绝迁移。前后端 Docker 日志改为 `10m × 3`，缺失的后端归档参数补为默认值，后端增加已知健康检查。
 - 原 MySQL 必须是 5.7 且数据表使用 InnoDB；检查当前代码所需的表、字段类型、自增 ID 和额外必填字段。旧后端须有健康检查且处于健康状态，确保回退可验证。**检查不等于证明所有 schema/业务兼容**，不检查任意自定义触发器、索引和应用语义；先在隔离副本验证。结构过旧时会停止，不会改表、导入初始化 SQL 或删除旧字段。
-- 默认查询 `main` 的完整提交号，预先拉取两个对应的 `sha-<40位提交号>` 镜像；未发布或无法拉取就停止，不会退回 `latest`。可用 `PANEL_IMAGE_TAG=sha-<完整提交号> bash panel_install.sh` 选择已验证的已发布版本。私有 GHCR 包需要预先配置只读登录凭据。
+- 默认下载最新正式 Release 的 `images.json`，校验版本、提交号和镜像摘要后预先拉取；未发布或无法拉取就停止，不会退回 `latest` 标签。可用 `PANEL_IMAGE_TAG=v1.4.0 bash panel_install.sh` 指定已发布版本。私有 GHCR 包需要预先配置只读登录凭据。
 - 备份目录为原部署目录下的 `panel-backups/<UTC时间-随机后缀>/`，权限 `700`，文件 `600`。保存原配置、`.env`、有效配置、旧镜像 ID、回退配置及非空 SQL 导出；有本地 `gost.sql` 时也一并保存。数据库导出含账号和节点密钥，务必另存到服务器外；非空不等于已验证可恢复。
 - 检查部署目录和 Docker 存储目录的空间。部署目录至少预留 `max(1GiB, 数据表大小 × 3 + 256MiB)`，Docker 存储至少预留 `2GiB`；这只是保守预检，不是硬配额或镜像展开大小保证。备份不自动删除，失败导出的 `.partial` 也会留在该次私有备份目录，后续应自行核对、异地保存和归档。
 - 切换时只以 `--no-deps --pull never` 重建前后端，不停止或升级 MySQL、其他服务及节点，不修改 `/etc/docker/daemon.json`。MySQL/phpMyAdmin 的已有 Docker 日志限制不会因此生效；历史日志也不会被删除，另见[日志说明](log-retention.md)。
@@ -40,9 +40,9 @@ curl --fail --location --retry 3 https://raw.githubusercontent.com/shanlianyun/f
 
 ## 迁移前准备
 
-1. 查看 GitHub Actions 中最近一次 `Validate and publish fork images` 运行，确认验证及前后端发布任务都成功。正常推送到 `main` 会自动触发该工作流；只有需要重跑时才手动 dispatch。
-2. 本文更新时，`flux-panel-backend` 和 `flux-panel-frontend` 均已通过匿名拉取检查。若之后更改了 GHCR 包可见性，服务器无登录时必须把两个包设为 Public；如保持 Private，则先在服务器配置仅有读取权限的 GitHub 凭据并使用 `docker login ghcr.io`。不要把有写权限的令牌放到服务器。
-3. 选择与成功发布的工作流提交号对应的完整镜像标签 `sha-<完整提交号>`；不要仅依赖可变的 `latest`。部署前可在测试机执行 `docker compose ... pull`，确认目标标签可拉取。
+1. 打开 [最新 Release](https://github.com/shanlianyun/flux-panel/releases/latest) 并下载 `images.json`。验证和前后端镜像都成功后才会生成 Release。
+2. 发布流程会检查 `flux-panel-backend` 和 `flux-panel-frontend` 能否匿名读取。若之后更改了 GHCR 包可见性，服务器无登录时必须把两个包设为 Public；如保持 Private，则先在服务器配置仅有读取权限的 GitHub 凭据并使用 `docker login ghcr.io`。不要把有写权限的令牌放到服务器。
+3. 使用 `images.json` 中带 `@sha256:` 的完整镜像地址，不要改用 `latest`。部署前可在测试机执行 `docker compose ... pull`，确认可以拉取。
 4. 确认当前部署目录、Compose 文件、`.env`、Docker 卷名和数据库版本。当前 fork 代码基于仓库中的数据库结构；如果线上系统版本更旧或有本地改动，不能直接假设 schema 兼容。先在隔离测试机恢复一份备份副本，验证启动和数据读写；不要在生产库手动套用 `gost.sql`（它是新库初始化脚本，不是迁移脚本）。
 5. 预留维护窗口。停服时间至少覆盖数据库导出、容器替换及健康检查。
 
@@ -69,7 +69,7 @@ test -s backup-before-fork-migration/database.sql
 
 ## 执行切换
 
-先把仓库中的 `docker-compose-fork-v4.yml` 或 `docker-compose-fork-v6.yml` 与 `gost.sql` 放到原部署目录。创建独立文件 `compose-fork.env`，填入原 `.env` 中的数据库名、用户、密码、JWT 密钥和端口，并额外设置已选镜像标签：
+先把仓库中的 `docker-compose-fork-v4.yml` 或 `docker-compose-fork-v6.yml` 与 `gost.sql` 放到原部署目录。创建独立文件 `compose-fork.env`，填入原 `.env` 中的数据库名、用户、密码、JWT 密钥和端口，并额外设置 `images.json` 中的镜像地址：
 
 ```dotenv
 DB_NAME=沿用原值
@@ -77,7 +77,8 @@ DB_USER=沿用原值
 DB_PASSWORD=沿用原值
 JWT_SECRET=沿用原值
 FRONTEND_PORT=沿用原前端端口
-IMAGE_TAG=sha-替换为完整提交号
+BACKEND_IMAGE=替换为images.json中的backend地址
+FRONTEND_IMAGE=替换为images.json中的frontend地址
 ```
 
 创建后执行 `chmod 600 compose-fork.env`，并将备份目录及其中的凭据/SQL 保护好。
@@ -89,7 +90,7 @@ docker compose --env-file compose-fork.env -f docker-compose-fork-v4.yml config
 docker compose --env-file compose-fork.env -f docker-compose-fork-v4.yml pull
 ```
 
-IPv6 服务器使用 `docker-compose-fork-v6.yml`。确认镜像地址/tag 正确、配置无空值后，在原 Compose 项目目录先只停止并删除容器及网络，**不要加 `-v`、`--volumes` 或 `--rmi`**：
+IPv6 服务器使用 `docker-compose-fork-v6.yml`。确认镜像地址正确、配置无空值后，在原 Compose 项目目录先只停止并删除容器及网络，**不要加 `-v`、`--volumes` 或 `--rmi`**：
 
 ```bash
 docker compose -f docker-compose.yml down

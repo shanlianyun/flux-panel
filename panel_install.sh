@@ -107,14 +107,14 @@ uninstall_panel() {
 
 show_help() {
   cat <<'HELP'
-Flux Panel 管理脚本（shanlianyun fork）
+Jinx Flux Panel 管理脚本
 
 推荐：直接运行 `bash panel_install.sh`，按数字菜单选择。
 
 用法：
-  bash panel_install.sh install [--directory DIR] [--tag sha-<40位提交号>]
-  bash panel_install.sh migrate [--directory DIR] [--tag sha-<40位提交号>]
-  bash panel_install.sh update [--directory DIR] [--tag sha-<40位提交号>]
+  bash panel_install.sh install [--directory DIR] [--tag v版本号]
+  bash panel_install.sh migrate [--directory DIR] [--tag v版本号]
+  bash panel_install.sh update [--directory DIR] [--tag v版本号]
   bash panel_install.sh backup [--directory DIR]
   bash panel_install.sh recover [--directory DIR]
   bash panel_install.sh uninstall [--directory DIR]
@@ -127,17 +127,17 @@ HELP
 
 show_menu() {
   echo "==============================================="
-  echo "        Flux Panel 管理（shanlianyun fork）"
+  echo "           Jinx Flux Panel 管理"
   echo "==============================================="
   echo "常用操作："
-  echo "  1. 安装本 fork（仅空目录/无旧数据卷）"
-  echo "  2. 更新本 fork（先备份，不修改数据库结构）"
-  echo "  3. 导出数据库与配置备份"
-  echo "  4. 旧版迁移到本 fork（保留数据/端口/网络）"
-  echo "  5. 恢复中断的迁移/更新（不回灌数据库）"
+  echo "  1. 安装面板（仅限全新服务器）"
+  echo "  2. 更新面板（自动备份，保留数据）"
+  echo "  3. 备份数据库和配置"
+  echo "  4. 从原作者版本迁移（保留数据和端口）"
+  echo "  5. 恢复中断的更新或迁移（不改动数据库）"
   echo "其他操作："
-  echo "  6. 安装并配置反向代理（Caddy）"
-  echo "  7. 卸载面板（危险：删除数据卷）"
+  echo "  6. 配置反向代理（Caddy）"
+  echo "  7. 卸载面板（危险：会删除所有数据）"
   echo "  8. 退出"
   echo "==============================================="
 }

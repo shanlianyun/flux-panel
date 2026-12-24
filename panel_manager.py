@@ -82,13 +82,35 @@ def fetch(url):
     return run(["curl", "--fail", "--silent", "--show-error", "--location", "--retry", "3", url])
 
 
-def resolve_tag(tag):
-    if not tag:
-        revision = json.loads(fetch("https://api.github.com/repos/" + REPO + "/commits/main"))["sha"]
-        tag = "sha-" + revision
-    if not re.fullmatch(r"sha-[0-9a-f]{40}", tag):
-        raise ManagerError("镜像必须使用 sha-<40位小写提交号>，不接受 latest。")
-    return tag
+def validate_manifest(manifest, version=None):
+    if not isinstance(manifest, dict) or not isinstance(manifest.get("images"), dict):
+        raise ManagerError("发布清单 images.json 格式无效。")
+    if not re.fullmatch(r"\d+\.\d+\.\d+", str(manifest.get("version", ""))) or (
+            version is not None and manifest["version"] != version):
+        raise ManagerError("发布清单版本不匹配。")
+    if not re.fullmatch(r"[0-9a-f]{40}", str(manifest.get("revision", ""))):
+        raise ManagerError("发布清单提交号无效。")
+    for service, repository in IMAGES.items():
+        if not re.fullmatch(re.escape(repository) + r"@sha256:[0-9a-f]{64}", str(manifest["images"].get(service, ""))):
+            raise ManagerError("发布清单镜像摘要无效：" + service)
+    return {"version": manifest["version"], "revision": manifest["revision"],
+            "images": {service: manifest["images"][service] for service in IMAGES}}
+
+
+def resolve_release(tag):
+    base = "https://github.com/" + REPO + "/releases/"
+    if tag and not re.fullmatch(r"v\d+\.\d+\.\d+", tag):
+        raise ManagerError("版本必须是 v主版本.次版本.修订号，例如 v1.4.0；不接受 latest 或 sha 标签。")
+    url = base + ("download/" + tag if tag else "latest/download") + "/images.json"
+    try:
+        content = fetch(url)
+    except ManagerError:
+        raise ManagerError("无法下载发布清单；请检查网络，并确认该版本已发布完成。") from None
+    try:
+        manifest = json.loads(content)
+    except ValueError:
+        raise ManagerError("发布清单 images.json 不是有效 JSON。") from None
+    return validate_manifest(manifest, tag[1:] if tag else None)
 
 
 def map_strings(value, transform):
@@ -343,10 +365,11 @@ class Manager:
                     raise
                 time.sleep(1)
 
-    def candidate(self, config, tag):
+    def candidate(self, config, release):
         candidate = copy.deepcopy(config)
+        candidate["x-release"] = {"version": release["version"], "revision": release["revision"]}
         for service in IMAGES:
-            candidate["services"][service]["image"] = IMAGES[service] + ":" + tag
+            candidate["services"][service]["image"] = release["images"][service]
             candidate["services"][service]["logging"] = copy.deepcopy(BOUNDED_LOGGING)
         env = candidate["services"]["backend"].setdefault("environment", {})
         for key, value in {"LOG_FILE_MAX_SIZE": "20MB", "LOG_FILE_MAX_HISTORY": "7", "LOG_FILE_TOTAL_SIZE_CAP": "200MB"}.items():
@@ -364,7 +387,7 @@ class Manager:
         volumes = set(run(["docker", "volume", "ls", "--format", "{{.Name}}"]).splitlines())
         if names.intersection(CONTAINERS.values()) or volumes.intersection({"mysql_data", "backend_logs"}):
             raise ManagerError("发现已有容器或数据卷；禁止覆盖安装，请定位原部署目录后迁移。")
-        tag = resolve_tag(tag)
+        release = resolve_release(tag)
         self.check_space(0)
         try:
             port = input("前端端口（默认 6366）: ").strip() or "6366"
@@ -372,9 +395,9 @@ class Manager:
             return
         if not port.isdigit() or not 1 <= int(port) <= 65535:
             raise ManagerError("端口必须是 1-65535 的数字。")
-        if not confirm("在空目录安装本 fork：" + str(self.directory) + "\n目标：" + tag + "；端口：" + port):
+        if not confirm("安装面板到：" + str(self.directory) + "\n目标：v" + release["version"] + "；端口：" + port):
             return
-        revision = tag[4:]
+        revision = release["revision"]
         raw = "https://raw.githubusercontent.com/" + REPO + "/" + revision + "/"
         with tempfile.TemporaryDirectory(prefix=".panel-install-", dir=str(self.directory)) as temporary:
             stage = Path(temporary)
@@ -383,7 +406,9 @@ class Manager:
             if not (stage / "gost.sql").stat().st_size:
                 raise ManagerError("初始化 SQL 下载为空，停止安装。")
             values = {"DB_NAME": "flux", "DB_USER": "flux_user", "DB_PASSWORD": secrets.token_hex(24),
-                      "JWT_SECRET": secrets.token_hex(32), "FRONTEND_PORT": port, "IMAGE_TAG": tag}
+                      "JWT_SECRET": secrets.token_hex(32), "FRONTEND_PORT": port}
+            saved_env = "".join(key + "=" + value + "\n" for key, value in values.items())
+            values.update({service.upper() + "_IMAGE": image for service, image in release["images"].items()})
             atomic_write(stage / ".env", "".join(key + "=" + value + "\n" for key, value in values.items()))
             # Compose gives exported shell values precedence over --env-file;
             # a stale export must not override generated credentials or port.
@@ -396,13 +421,13 @@ class Manager:
                     "--format", "{{.ID}}"]).strip():
                 raise ManagerError("此 Compose 项目已有容器，即使名称不同也不能覆盖安装。")
             if config["services"]["mysql"]["image"] != "mysql:5.7" or any(
-                    config["services"][s]["image"] != IMAGES[s] + ":" + tag for s in IMAGES):
-                raise ManagerError("下载的 Compose 镜像不符合所选 fork 版本，停止安装。")
+                    config["services"][s]["image"] != release["images"][s] for s in IMAGES):
+                raise ManagerError("下载的 Compose 镜像与所选版本不一致，停止安装。")
             for service in ("mysql", "backend", "frontend"):
                 run(["docker", "pull", config["services"][service]["image"]], timeout=900)
             self.check_space(0)
-            config = self.candidate(config, tag)
-            atomic_write(self.env, (stage / ".env").read_bytes())
+            config = self.candidate(config, release)
+            atomic_write(self.env, saved_env)
             atomic_write(self.directory / "gost.sql", (stage / "gost.sql").read_bytes())
             write_config(self.source, config)
         try:
@@ -448,10 +473,11 @@ class Manager:
 
     def migrate(self, operation, tag):
         if self.marker.exists():
-            raise ManagerError("发现未完成事务；请先选择“恢复中断的更新”。")
+            raise ManagerError("发现未完成事务；请先在菜单选择“5. 恢复中断的更新或迁移”。")
         config, containers = self.discover(require_health=operation != "backup")
-        if operation == "update" and not all(config["services"][s]["image"].startswith(IMAGES[s] + ":") for s in IMAGES):
-            raise ManagerError("这是原作者版本；请显式选择“旧版迁移到本 fork”，不能用普通更新隐式迁移。")
+        if operation == "update" and not all(re.split("[:@]", config["services"][s]["image"], maxsplit=1)[0] == IMAGES[s]
+                                             for s in IMAGES):
+            raise ManagerError("当前运行的是原作者版本，请返回菜单选择“4. 从原作者版本迁移”。")
         if operation == "backup":
             self.check_database()
         else:
@@ -462,8 +488,13 @@ class Manager:
             if confirm("导出部署目录和数据库备份：" + str(self.directory)):
                 self.backup(config, containers)
             return
-        tag = resolve_tag(tag)
-        if not confirm("部署目录：" + str(self.directory) + "\n目标：" + tag +
+        release = resolve_release(tag)
+        current_version = (config.get("x-release") or {}).get("version")
+        current_label = "v" + current_version if current_version else "旧版（无版本号）"
+        if all(config["services"][s]["image"] == release["images"][s] for s in IMAGES):
+            print("已经是该版本：v" + release["version"] + "，无需更新。", flush=True)
+            return
+        if not confirm("部署目录：" + str(self.directory) + "\n当前：" + current_label + "\n目标：v" + release["version"] +
                        "\n将备份并短暂替换前后端；保留端口/网络/数据卷，不升级数据库或节点。\n"
                        "基础检查不能代替业务兼容性验证；建议先在备份副本验证。"):
             return
@@ -471,10 +502,10 @@ class Manager:
         original_env = self.env.read_bytes()
         backup = self.backup(config, containers)
         for service in IMAGES:
-            print("预先拉取 " + service + " " + tag, flush=True)
-            run(["docker", "pull", IMAGES[service] + ":" + tag], timeout=900)
+            print("预先拉取 " + service + " v" + release["version"], flush=True)
+            run(["docker", "pull", release["images"][service]], timeout=900)
         self.check_space(size)
-        candidate = self.candidate(config, tag)
+        candidate = self.candidate(config, release)
         write_config(backup / "candidate.json", candidate)
         self.compose(backup / "candidate.json", "config", "--quiet")
         # Catch external edits/panel updates during the potentially long backup/pull.
