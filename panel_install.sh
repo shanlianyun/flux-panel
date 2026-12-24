@@ -107,7 +107,7 @@ uninstall_panel() {
 
 show_help() {
   cat <<'HELP'
-Jinx Flux Panel 管理脚本
+jinx-flux-panel 管理脚本
 
 推荐：直接运行 `bash panel_install.sh`，按数字菜单选择。
 
@@ -127,13 +127,13 @@ HELP
 
 show_menu() {
   echo "==============================================="
-  echo "           Jinx Flux Panel 管理"
+  echo "           jinx-flux-panel 管理"
   echo "==============================================="
   echo "常用操作："
   echo "  1. 安装面板（仅限全新服务器）"
   echo "  2. 更新面板（自动备份，保留数据）"
   echo "  3. 备份数据库和配置"
-  echo "  4. 从原作者版本迁移（保留数据和端口）"
+  echo "  4. 从flux-panel版本迁移（保留数据和端口）"
   echo "  5. 恢复中断的更新或迁移（不改动数据库）"
   echo "其他操作："
   echo "  6. 配置反向代理（Caddy）"

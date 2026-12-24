@@ -27,9 +27,9 @@ curl --fail --location --retry 3 https://raw.githubusercontent.com/shanlianyun/f
 
 选择菜单 **`1. 安装面板`**，并使用专用空目录。脚本会生成随机数据库密码和 JWT 密钥，按正式版本的固定摘要拉取镜像。若发现现有 Compose 文件、容器、数据卷或项目，会停止而不会覆盖旧部署。
 
-### 从原作者版本迁移
+### 从flux-panel版本迁移
 
-选择菜单 **`4. 从原作者版本迁移`**。脚本会尝试从后端容器的 Compose 标签找到原部署目录；核对路径无误后，在目录提示处按回车，或输入原路径。原部署目录通常包含 `docker-compose.yml`、`.env` 和 `gost.sql`。例如可用以下命令查看 Compose 记录的路径：
+选择菜单 **`4. 从flux-panel版本迁移`**。脚本会尝试从后端容器的 Compose 标签找到原部署目录；核对路径无误后，在目录提示处按回车，或输入原路径。原部署目录通常包含 `docker-compose.yml`、`.env` 和 `gost.sql`。例如可用以下命令查看 Compose 记录的路径：
 
 ```bash
 docker inspect --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' springboot-backend
@@ -45,7 +45,7 @@ chmod 600 /原部署目录/.env
 
 ### 后续更新与恢复
 
-- 已在使用本项目的系统选择 **`2. 更新面板`**。普通更新不会自动迁移原作者版本。
+- 已在使用 jinx-flux-panel 的系统选择 **`2. 更新面板`**。
 - **`3. 备份数据库和配置`**可单独备份；**`5. 恢复中断的更新或迁移`**会尝试恢复旧容器和配置，不会自动回灌数据库。
 - 菜单会保留在服务器上，下次可运行 `bash panel_install.sh` 再次打开。
 

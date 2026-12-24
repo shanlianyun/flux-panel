@@ -11,7 +11,7 @@ curl --fail --location --retry 3 https://raw.githubusercontent.com/shanlianyun/f
 
 - 新安装选 `1`，必须使用专用空目录。
 - 原作者版本迁移选 `4`，并核对旧部署目录；不要先卸载或删除数据卷。
-- 后续更新选 `2`「更新面板」。该选项不会自动迁移原作者版本。
+- jinx-flux-panel 后续更新选 `2`「更新面板」。
 - 单独备份选 `3`；恢复中断的迁移/更新选 `5`。
 
 需要 Python 3.8+ 和 Docker Compose v2。迁移指南说明[支持范围、备份及失败恢复](https://github.com/shanlianyun/flux-panel/blob/main/docs/migrate-from-original.md)。如果系统结构或运行配置不受支持，菜单会停止，不要通过重新安装绕过检查。
@@ -22,7 +22,7 @@ curl --fail --location --retry 3 https://raw.githubusercontent.com/shanlianyun/f
 bash panel_install.sh
 ```
 
-按菜单选择：`1` 全新安装、`2` 更新面板、`3` 备份、`4` 从原作者版本迁移、`5` 恢复中断操作。更新和迁移会在替换前备份并执行健康检查；出现中断时选择 `5`，不要直接卸载或删除数据卷。命令行子命令和 `--tag` 仅供自动化维护使用。
+按菜单选择：`1` 全新安装、`2` 更新面板、`3` 备份、`4` 从flux-panel版本迁移、`5` 恢复中断操作。更新和迁移会在替换前备份并执行健康检查；出现中断时选择 `5`，不要直接卸载或删除数据卷。命令行子命令和 `--tag` 仅供自动化维护使用。
 
 ## 节点管理脚本
 

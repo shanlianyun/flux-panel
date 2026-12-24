@@ -477,7 +477,7 @@ class Manager:
         config, containers = self.discover(require_health=operation != "backup")
         if operation == "update" and not all(re.split("[:@]", config["services"][s]["image"], maxsplit=1)[0] == IMAGES[s]
                                              for s in IMAGES):
-            raise ManagerError("当前运行的是原作者版本，请返回菜单选择“4. 从原作者版本迁移”。")
+            raise ManagerError("当前镜像不属于本项目。若使用的是旧 flux-panel 镜像，请返回菜单选择“4. 从flux-panel版本迁移”。")
         if operation == "backup":
             self.check_database()
         else:
