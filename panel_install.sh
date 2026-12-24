@@ -52,11 +52,19 @@ prepare_manager() {
 }
 
 choose_directory() {
-  local suggested="$PWD" entered detected=""
-  if [[ "$1" != "install" && ! -f docker-compose.yml ]] && command -v docker >/dev/null 2>&1; then
+  local operation="$1" suggested="$PWD" detected="" entered
+  if [[ "$operation" != "install" ]] && command -v docker >/dev/null 2>&1; then
     detected="$(docker inspect --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' springboot-backend 2>/dev/null || true)"
     if [[ -n "$detected" && -f "$detected/docker-compose.yml" ]]; then
       suggested="$detected"
+    fi
+  fi
+  # update / backup / recover：目录明确时直接用，不打扰用户
+  if [[ "$operation" == "update" || "$operation" == "backup" || "$operation" == "recover" ]]; then
+    if [[ -f "$suggested/docker-compose.yml" ]]; then
+      echo "部署目录：$suggested"
+      cd -- "$suggested" || { echo "错误：部署目录不存在。" >&2; return 1; }
+      return
     fi
   fi
   read -r -p "部署目录（默认 $suggested）: " entered || return 1
@@ -99,9 +107,9 @@ uninstall_panel() {
 
 show_help() {
   cat <<'HELP'
-Flux Panel 管理脚本
+Flux Panel 管理脚本（shanlianyun fork）
 
-推荐：直接运行 `bash panel_install.sh`，按数字菜单选择操作。
+推荐：直接运行 `bash panel_install.sh`，按数字菜单选择。
 
 用法：
   bash panel_install.sh install [--directory DIR] [--tag sha-<40位提交号>]
@@ -112,22 +120,25 @@ Flux Panel 管理脚本
   bash panel_install.sh uninstall [--directory DIR]
   bash panel_install.sh proxy
 
-不带参数时打开交互菜单。更新和迁移会先备份，失败时保留恢复记录；不会自动删除本脚本。
+不带参数时打开交互菜单。更新和迁移会先备份，失败时保留恢复标记；选 5 可恢复。
+命令行子命令和 --tag 仅供自动化维护使用，日常直接用菜单即可。
 HELP
 }
 
 show_menu() {
   echo "==============================================="
-  echo "       Flux Panel 管理（shanlianyun fork）"
+  echo "        Flux Panel 管理（shanlianyun fork）"
   echo "==============================================="
-  echo "1. 安装本 fork（仅空目录/无旧数据卷）"
-  echo "2. 更新本 fork（先备份，不修改数据库结构）"
-  echo "3. 卸载面板（危险：删除数据卷）"
-  echo "4. 导出数据库与配置备份"
-  echo "5. 安装并配置反向代理（Caddy）"
-  echo "6. 退出"
-  echo "7. 旧版迁移到本 fork（保留数据/端口/网络）"
-  echo "8. 恢复中断的迁移/更新（不回灌数据库）"
+  echo "常用操作："
+  echo "  1. 安装本 fork（仅空目录/无旧数据卷）"
+  echo "  2. 更新本 fork（先备份，不修改数据库结构）"
+  echo "  3. 导出数据库与配置备份"
+  echo "  4. 旧版迁移到本 fork（保留数据/端口/网络）"
+  echo "  5. 恢复中断的迁移/更新（不回灌数据库）"
+  echo "其他操作："
+  echo "  6. 安装并配置反向代理（Caddy）"
+  echo "  7. 卸载面板（危险：删除数据卷）"
+  echo "  8. 退出"
   echo "==============================================="
 }
 
@@ -193,16 +204,16 @@ main() {
   local choice
   while true; do
     show_menu
-    read -r -p "请输入选项 (1-8): " choice || return 0
+    read -r -p "选项 (1-8): " choice || return 0
     case "$choice" in
       1) manage install; return ;;
       2) manage update; return ;;
-      3) uninstall_panel; return ;;
-      4) manage backup; return ;;
-      5) install_reverse_proxy; return ;;
-      6) echo "已退出；脚本已保留，下次可直接运行 bash $0"; return ;;
-      7) manage migrate; return ;;
-      8) manage recover; return ;;
+      3) manage backup; return ;;
+      4) manage migrate; return ;;
+      5) manage recover; return ;;
+      6) install_reverse_proxy; return ;;
+      7) uninstall_panel; return ;;
+      8) echo "已退出；脚本已保留，下次可直接运行 bash $0"; return ;;
       *) echo "无效选项，请输入 1-8。" ;;
     esac
   done

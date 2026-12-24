@@ -27,8 +27,9 @@ public class JwtUtil {
 
     private static String SECRET_KEY;
 
-    // Short-lived access token; account changes are enforced on every request.
-    private static final long EXPIRE_TIME = 15L * 60 * 1000;
+    // 7-day token; account changes (password, deletion, suspension) are still
+    // enforced on every request via validateTokenForUser, so early revocation works.
+    private static final long EXPIRE_TIME = 7L * 24 * 60 * 60 * 1000;
     // 算法
     private static final String ALGORITHM = "HmacSHA256";
 
